@@ -1,6 +1,6 @@
 export const ESP32_CONFIG = {
   BASE_URL: 'http://192.168.4.1',
-  // STREAM_URL: 'http://192.168.4.1/',
+  STREAM_URL: 'http://192.168.4.1/',
   WS: {
     CAMERA: 'ws://192.168.4.1/Camera',
     CAR_INPUT: 'ws://192.168.4.1/CarInput',
