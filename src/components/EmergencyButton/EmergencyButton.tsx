@@ -1,30 +1,14 @@
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { esp32Service } from '../../services/esp32.service';
-import emergencyVid from '../../assets/vid.mp4';
 
-// TEST MODE: Set to true to simulate connected state
+// TEST MODE disable for normal use
 const TEST_MODE = true;
 
 export const EmergencyButton: React.FC = () => {
   const { addLog, pulseSignal, isConnected: realConnection } = useAppStore();
   const isConnected = TEST_MODE || realConnection;
   const [isActive, setIsActive] = useState(false);
-  const videoRef = useRef<HTMLVideoElement>(null);
-
-  useEffect(() => {
-    if (!videoRef.current) return;
-    
-    if (isActive && isConnected) {
-      videoRef.current.muted = false;
-      videoRef.current.currentTime = 0;
-      videoRef.current.play().catch(() => {});
-    } else {
-      videoRef.current.muted = true;
-      videoRef.current.pause();
-      videoRef.current.currentTime = 0;
-    }
-  }, [isActive, isConnected]);
 
   const handleEmergency = useCallback(async () => {
     if (isActive) {
@@ -66,17 +50,20 @@ export const EmergencyButton: React.FC = () => {
     <div className="flex flex-col gap-3 mt-auto">
       <div 
         className={`overflow-hidden transition-all duration-300 ease-out ${
-          showVideo ? 'h-80 opacity-100' : 'h-0 opacity-0'
+          showVideo ? 'h-40 opacity-100' : 'h-0 opacity-0'
         }`}
       >
-        <div className="relative h-full border border-danger/40 bg-black overflow-hidden">
-          <video
-            ref={videoRef}
-            src={emergencyVid}
-            loop
-            playsInline
-            className="w-full h-full object-cover"
-          />
+        <div className="relative h-full border border-danger/40 bg-black overflow-hidden flex items-center justify-center">
+          {/* Animated emergency placeholder */}
+          <div className="absolute inset-0 bg-gradient-to-br from-danger/5 to-transparent" />
+          <div className="relative flex flex-col items-center gap-2">
+            <div className="w-12 h-12 border-2 border-danger/60 flex items-center justify-center animate-pulse">
+              <svg className="w-6 h-6 text-danger" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+              </svg>
+            </div>
+            <span className="text-xs font-mono text-danger/80 tracking-wider">EVASIVE PROTOCOL</span>
+          </div>
           <div className="absolute inset-0 pointer-events-none border border-danger/20" />
           <div className="absolute top-1.5 left-1.5 flex items-center gap-1 bg-black/50 px-1 py-0.5">
             <div className="w-1.5 h-1.5 bg-danger animate-pulse" />

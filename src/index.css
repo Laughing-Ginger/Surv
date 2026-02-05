@@ -2,25 +2,25 @@
 @import "tailwindcss";
 
 @theme {
-  --color-primary: #3db897;
-  --color-primary-dim: #2a8a6f;
-  --color-primary-glow: rgba(61, 184, 151, 0.4);
-  --color-accent: #5c8a9a;
-  --color-accent-dim: #4a7080;
-  --color-accent-glow: rgba(92, 138, 154, 0.3);
-  --color-danger: #c9834a;
-  --color-danger-glow: rgba(201, 131, 74, 0.4);
-  --color-warning: #c9834a;
-  --color-magenta: #8a6a7a;
-  --color-magenta-glow: rgba(138, 106, 122, 0.3);
-  --color-surface: #0a0c0b;
-  --color-surface-elevated: #0f1312;
-  --color-surface-hover: #151a18;
-  --color-border: rgba(61, 184, 151, 0.12);
-  --color-border-hover: rgba(61, 184, 151, 0.25);
-  --color-text: #d4d8d6;
-  --color-text-secondary: #7aa394;
-  --color-text-muted: #3a4a44;
+  --color-primary: #4ef2c5;
+  --color-primary-dim: #2bbd99;
+  --color-primary-glow: rgba(78, 242, 197, 0.45);
+  --color-accent: #6ed0ff;
+  --color-accent-dim: #3fa2c9;
+  --color-accent-glow: rgba(110, 208, 255, 0.35);
+  --color-danger: #ff7a59;
+  --color-danger-glow: rgba(255, 122, 89, 0.45);
+  --color-warning: #ffd166;
+  --color-magenta: #a779ff;
+  --color-magenta-glow: rgba(167, 121, 255, 0.35);
+  --color-surface: #070a0a;
+  --color-surface-elevated: #0c1111;
+  --color-surface-hover: #121818;
+  --color-border: rgba(78, 242, 197, 0.18);
+  --color-border-hover: rgba(78, 242, 197, 0.35);
+  --color-text: #e7f0ec;
+  --color-text-secondary: #9dbcb2;
+  --color-text-muted: #4a5e57;
   --font-sans: 'Rajdhani', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', 'SF Mono', monospace;
   --font-display: 'Orbitron', sans-serif;
@@ -44,7 +44,10 @@ html, body, #root {
 
 body {
   font-family: var(--font-sans);
-  background: #050508;
+  background: radial-gradient(1200px 800px at 15% 10%, rgba(78, 242, 197, 0.08), transparent 60%),
+              radial-gradient(900px 700px at 85% 20%, rgba(110, 208, 255, 0.08), transparent 65%),
+              radial-gradient(600px 500px at 70% 80%, rgba(255, 122, 89, 0.06), transparent 60%),
+              #050708;
   color: var(--color-text);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -53,11 +56,11 @@ body {
 }
 
 .glass {
-  background: rgba(5, 5, 10, 0.85);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: rgba(6, 10, 10, 0.82);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
   border: 1px solid var(--color-border);
-  box-shadow: 0 0 20px rgba(61, 184, 151, 0.03), inset 0 1px 0 rgba(61, 184, 151, 0.05);
+  box-shadow: 0 0 22px rgba(78, 242, 197, 0.08), inset 0 1px 0 rgba(78, 242, 197, 0.08);
 }
 
 @keyframes scanline-travel {
@@ -70,8 +73,8 @@ body {
   left: 0;
   right: 0;
   height: 2px;
-  background: linear-gradient(90deg, transparent 0%, rgba(61, 184, 151, 0.08) 20%, rgba(61, 184, 151, 0.15) 50%, rgba(61, 184, 151, 0.08) 80%, transparent 100%);
-  animation: scanline-travel 8s linear infinite;
+  background: linear-gradient(90deg, transparent 0%, rgba(78, 242, 197, 0.12) 20%, rgba(78, 242, 197, 0.25) 50%, rgba(78, 242, 197, 0.12) 80%, transparent 100%);
+  animation: scanline-travel 7s linear infinite;
   pointer-events: none;
 }
 
@@ -90,7 +93,7 @@ body {
   font-size: 8px;
   line-height: 1.4;
   color: var(--color-primary);
-  opacity: 0.06;
+  opacity: 0.12;
   overflow: hidden;
   pointer-events: none;
   animation: data-scroll 20s linear infinite;
@@ -101,7 +104,7 @@ body {
 .grid-overlay {
   position: absolute;
   inset: 0;
-  background-image: linear-gradient(rgba(61, 184, 151, 0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(61, 184, 151, 0.03) 1px, transparent 1px);
+  background-image: linear-gradient(rgba(78, 242, 197, 0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(78, 242, 197, 0.05) 1px, transparent 1px);
   background-size: 20px 20px;
   pointer-events: none;
 }
@@ -145,21 +148,21 @@ body {
   position: fixed;
   inset: 0;
   background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
-  opacity: 0.015;
+  opacity: 0.025;
   pointer-events: none;
   animation: noise-shift 30s linear infinite;
 }
 
 .glow-green {
-  box-shadow: 0 0 20px var(--color-primary-glow), 0 0 40px rgba(0, 255, 136, 0.2);
+  box-shadow: 0 0 24px var(--color-primary-glow), 0 0 60px rgba(78, 242, 197, 0.25);
 }
 
 .glow-red {
-  box-shadow: 0 0 20px var(--color-danger-glow), 0 0 40px rgba(255, 0, 85, 0.2);
+  box-shadow: 0 0 22px var(--color-danger-glow), 0 0 55px rgba(255, 122, 89, 0.25);
 }
 
 .video-frame {
-  background: linear-gradient(180deg, rgba(0, 255, 136, 0.02) 0%, transparent 30%);
+  background: linear-gradient(180deg, rgba(78, 242, 197, 0.06) 0%, transparent 35%);
   position: relative;
 }
 
@@ -169,7 +172,7 @@ body {
   inset: -1px;
   border-radius: inherit;
   padding: 1px;
-  background: linear-gradient(180deg, var(--color-primary), transparent 50%);
+  background: linear-gradient(180deg, var(--color-primary), transparent 55%);
   -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
   -webkit-mask-composite: xor;
@@ -182,7 +185,7 @@ body {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  box-shadow: inset 0 0 60px rgba(0, 255, 136, 0.05);
+  box-shadow: inset 0 0 80px rgba(78, 242, 197, 0.08);
   pointer-events: none;
 }
 
@@ -190,9 +193,9 @@ body {
   pointer-events: none;
   position: absolute;
   inset: 0;
-  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0, 0, 0, 0.1) 2px, rgba(0, 0, 0, 0.1) 4px);
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0, 0, 0, 0.15) 2px, rgba(0, 0, 0, 0.15) 4px);
   z-index: 10;
-  animation: scanline-flicker 0.1s infinite;
+  animation: scanline-flicker 0.12s infinite;
 }
 
 @keyframes scanline-flicker {
@@ -204,7 +207,7 @@ body {
   pointer-events: none;
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at center, transparent 0%, transparent 65%, rgba(0, 0, 0, 0.4) 100%);
+  background: radial-gradient(ellipse at center, transparent 0%, transparent 60%, rgba(0, 0, 0, 0.55) 100%);
   z-index: 11;
 }
 

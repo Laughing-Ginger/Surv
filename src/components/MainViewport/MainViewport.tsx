@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useState } from 'react';
+import React, { useRef, useEffect, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { ESP32_CONFIG } from '../../config/esp32.config';
 
@@ -19,19 +19,76 @@ interface MainViewportProps {
   onFrameUpdate?: () => void;
 }
 
-export const MainViewport: React.FC<MainViewportProps> = ({ onFrameUpdate }) => {
+export interface MainViewportHandle {
+  getCanvas: () => HTMLCanvasElement | null;
+  captureSnapshot: () => Blob | null;
+}
+
+export const MainViewport = forwardRef<MainViewportHandle, MainViewportProps>(({ onFrameUpdate }, ref) => {
   const containerRef = useRef<HTMLDivElement>(null);
-  const imgRef = useRef<HTMLImageElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const offscreenImgRef = useRef<HTMLImageElement | null>(null);
   const { nightVision, isConnected, setStatus, addLog } = useAppStore();
   const [isLoading, setIsLoading] = useState(true);
   const [hasError, setHasError] = useState(false);
   const [flicker, setFlicker] = useState(false);
-  const [streamSrc, setStreamSrc] = useState<string | null>(null);
+  const [canvasDimensions, setCanvasDimensions] = useState({ width: 640, height: 480 });
   const hasConnectedRef = useRef(false);
   const hasErrorRef = useRef(false);
   const cameraSocketRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const previousBlobUrlRef = useRef<string | null>(null);
+  
+  // Reconnection state for exponential backoff
+  const reconnectAttemptRef = useRef(0);
+  const maxReconnectAttempts = 10;
+
+  // Expose canvas and snapshot methods via ref
+  useImperativeHandle(ref, () => ({
+    getCanvas: () => canvasRef.current,
+    captureSnapshot: () => {
+      const canvas = canvasRef.current;
+      if (!canvas) return null;
+      
+      return new Promise<Blob | null>((resolve) => {
+        canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.95);
+      }) as unknown as Blob | null;
+    },
+  }), []);
+
+  // Draw frame to canvas
+  const drawFrame = useCallback((img: HTMLImageElement) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    // Update canvas size if image dimensions changed
+    if (img.naturalWidth !== canvasDimensions.width || img.naturalHeight !== canvasDimensions.height) {
+      setCanvasDimensions({ width: img.naturalWidth || 640, height: img.naturalHeight || 480 });
+      canvas.width = img.naturalWidth || 640;
+      canvas.height = img.naturalHeight || 480;
+    }
+
+    // Apply night vision filter via canvas
+    if (nightVision) {
+      ctx.filter = 'brightness(1.3) contrast(1.1) saturate(0.8) hue-rotate(40deg)';
+    } else {
+      ctx.filter = 'none';
+    }
+
+    ctx.drawImage(img, 0, 0);
+    onFrameUpdate?.();
+  }, [nightVision, canvasDimensions.width, canvasDimensions.height, onFrameUpdate]);
+
+  // Calculate exponential backoff delay
+  const getReconnectDelay = useCallback(() => {
+    const baseDelay = 1000;
+    const maxDelay = 30000;
+    const delay = Math.min(baseDelay * Math.pow(1.5, reconnectAttemptRef.current), maxDelay);
+    return delay + (Math.random() * 500); // Add jitter
+  }, []);
 
   // Micro flicker effect every ~10s
   useEffect(() => {
@@ -42,51 +99,106 @@ export const MainViewport: React.FC<MainViewportProps> = ({ onFrameUpdate }) => 
     return () => clearInterval(flickerInterval);
   }, []);
 
+  // Create offscreen image for loading frames
   useEffect(() => {
-    const img = imgRef.current;
-    
-    if (!img) return;
-    
-    const handleLoad = () => {
-      setIsLoading(false);
-      setHasError(false);
-      setStatus({ connection: 'online' });
-      if (!hasConnectedRef.current) {
-        hasConnectedRef.current = true;
-        addLog({
-          type: 'success',
-          message: 'Stream connected',
-          details: `ESP32-CAM online at ${ESP32_CONFIG.BASE_URL}`,
-        });
-      }
-      onFrameUpdate?.();
-    };
-
-    const handleError = () => {
-      setHasError(true);
-      setIsLoading(false);
-      setStatus({ connection: 'offline' });
-      if (!hasErrorRef.current) {
-        hasErrorRef.current = true;
-        addLog({
-          type: 'error',
-          message: 'Stream unavailable',
-          details: `Unable to reach ${ESP32_CONFIG.STREAM_URL}`,
-        });
-      }
-    };
-    
-    img.addEventListener('load', handleLoad);
-    img.addEventListener('error', handleError);
+    offscreenImgRef.current = new Image();
+    offscreenImgRef.current.crossOrigin = 'anonymous';
     
     return () => {
-      img.removeEventListener('load', handleLoad);
-      img.removeEventListener('error', handleError);
+      offscreenImgRef.current = null;
     };
-  }, [onFrameUpdate, setStatus, addLog]);
+  }, []);
 
   useEffect(() => {
+    // Support two modes: live device via WS, or local camera via getUserMedia
+    type LocalStarter = (() => Promise<void>) & { _cleanup?: () => void };
+    const startLocalCamera: LocalStarter = async () => {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        const video = document.createElement('video');
+        video.autoplay = true;
+        video.playsInline = true;
+        video.muted = true;
+        video.srcObject = stream;
+
+        let mounted = true;
+
+        const drawLoop = () => {
+          if (!mounted) return;
+          try {
+            const imgEl = video as HTMLVideoElement;
+            if (imgEl.videoWidth && imgEl.videoHeight) {
+              // create a temporary image-like object to reuse drawFrame
+              const canvas = canvasRef.current;
+              if (canvas) {
+                if (canvas.width !== imgEl.videoWidth || canvas.height !== imgEl.videoHeight) {
+                  canvas.width = imgEl.videoWidth;
+                  canvas.height = imgEl.videoHeight;
+                  setCanvasDimensions({ width: imgEl.videoWidth, height: imgEl.videoHeight });
+                }
+                const ctx = canvas.getContext('2d');
+                if (ctx) {
+                  if (nightVision) {
+                    ctx.filter = 'brightness(1.3) contrast(1.1) saturate(0.8) hue-rotate(40deg)';
+                  } else {
+                    ctx.filter = 'none';
+                  }
+                  ctx.drawImage(imgEl, 0, 0, canvas.width, canvas.height);
+                }
+                setIsLoading(false);
+                setHasError(false);
+                setStatus({ connection: 'online' });
+                onFrameUpdate?.();
+              }
+            }
+          } catch (err) {
+            console.debug('draw error', err);
+          }
+          requestAnimationFrame(drawLoop);
+        };
+
+        requestAnimationFrame(drawLoop);
+
+        // store references for cleanup
+        cameraSocketRef.current = null;
+        previousBlobUrlRef.current = null;
+        hasConnectedRef.current = true;
+        addLog({ type: 'success', message: 'Local camera connected' });
+
+        // cleanup function will stop tracks
+        (startLocalCamera as LocalStarter)._cleanup = () => {
+          mounted = false;
+          try {
+            stream.getTracks().forEach(t => t.stop());
+          } catch (e) {
+            console.debug('error stopping tracks', e);
+          }
+        };
+      } catch (err) {
+        setHasError(true);
+        setIsLoading(false);
+        setStatus({ connection: 'offline' });
+        addLog({ type: 'error', message: 'Local camera access denied', details: (err instanceof Error) ? err.message : String(err) });
+      }
+    };
+
     const connectCameraSocket = () => {
+      // If configured to use local camera, start that instead
+      if (ESP32_CONFIG.USE_LOCAL_CAMERA) {
+        startLocalCamera();
+        return;
+      }
+
+      // Check max reconnect attempts
+      if (reconnectAttemptRef.current >= maxReconnectAttempts) {
+        addLog({
+          type: 'error',
+          message: 'Camera connection failed',
+          details: 'Max reconnection attempts reached',
+        });
+        return;
+      }
+
       try {
         const ws = new WebSocket(ESP32_CONFIG.WS.CAMERA);
         ws.binaryType = 'blob';
@@ -94,51 +206,75 @@ export const MainViewport: React.FC<MainViewportProps> = ({ onFrameUpdate }) => 
 
         ws.onopen = () => {
           setIsLoading(true);
+          reconnectAttemptRef.current = 0; // Reset on successful connection
+          hasErrorRef.current = false;
         };
 
         ws.onmessage = (event) => {
           const blobUrl = URL.createObjectURL(event.data as Blob);
           const prevUrl = previousBlobUrlRef.current;
+          
+          const img = offscreenImgRef.current;
+          if (img) {
+            img.onload = () => {
+              drawFrame(img);
+              setIsLoading(false);
+              setHasError(false);
+              setStatus({ connection: 'online' });
 
-          setStreamSrc(blobUrl);
-          setIsLoading(false);
-          setHasError(false);
-          setStatus({ connection: 'online' });
+              if (!hasConnectedRef.current) {
+                hasConnectedRef.current = true;
+                addLog({
+                  type: 'success',
+                  message: 'Stream connected',
+                  details: `ESP32-CAM online at ${ESP32_CONFIG.BASE_URL}`,
+                });
+              }
 
-          if (!hasConnectedRef.current) {
-            hasConnectedRef.current = true;
-            addLog({
-              type: 'success',
-              message: 'Stream connected',
-              details: `ESP32-CAM online at ${ESP32_CONFIG.BASE_URL}`,
-            });
-          }
-
-          if (prevUrl && prevUrl.startsWith('blob:')) {
-            try {
-              URL.revokeObjectURL(prevUrl);
-            } catch {
-              // ignore
-            }
+              // Revoke previous blob URL after new frame is drawn
+              if (prevUrl && prevUrl.startsWith('blob:')) {
+                try {
+                  URL.revokeObjectURL(prevUrl);
+                } catch {
+                  // ignore
+                }
+              }
+            };
+            img.src = blobUrl;
           }
 
           previousBlobUrlRef.current = blobUrl;
         };
 
-        ws.onclose = () => {
+        ws.onclose = (event) => {
           setHasError(true);
           setIsLoading(false);
           setStatus({ connection: 'offline' });
-          if (!hasErrorRef.current) {
-            hasErrorRef.current = true;
-            addLog({
-              type: 'error',
-              message: 'Stream unavailable',
-              details: `WS disconnected: ${ESP32_CONFIG.WS.CAMERA}`,
-            });
+          
+          if (!event.wasClean) {
+            if (!hasErrorRef.current) {
+              hasErrorRef.current = true;
+              addLog({
+                type: 'error',
+                message: 'Stream disconnected',
+                details: `WS closed: ${ESP32_CONFIG.WS.CAMERA}`,
+              });
+            }
+            
+            reconnectAttemptRef.current++;
+            const delay = getReconnectDelay();
+            
+            if (reconnectAttemptRef.current < maxReconnectAttempts) {
+              addLog({
+                type: 'warning',
+                message: 'Reconnecting camera...',
+                details: `Attempt ${reconnectAttemptRef.current}/${maxReconnectAttempts} in ${Math.round(delay / 1000)}s`,
+              });
+            }
+            
+            if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
+            reconnectTimerRef.current = window.setTimeout(connectCameraSocket, delay);
           }
-          if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
-          reconnectTimerRef.current = window.setTimeout(connectCameraSocket, 2000);
         };
 
         ws.onerror = () => {
@@ -156,17 +292,32 @@ export const MainViewport: React.FC<MainViewportProps> = ({ onFrameUpdate }) => 
     connectCameraSocket();
 
     return () => {
-      if (reconnectTimerRef.current) window.clearTimeout(reconnectTimerRef.current);
-      cameraSocketRef.current?.close();
-      if (previousBlobUrlRef.current && previousBlobUrlRef.current.startsWith('blob:')) {
+      // Copy ref values to local variables for cleanup
+      const reconnectTimer = reconnectTimerRef.current;
+      const previousBlobUrl = previousBlobUrlRef.current;
+      const cameraSocket = cameraSocketRef.current;
+
+      if (reconnectTimer) window.clearTimeout(reconnectTimer);
+      cameraSocket?.close();
+      if (previousBlobUrl && previousBlobUrl.startsWith('blob:')) {
         try {
-          URL.revokeObjectURL(previousBlobUrlRef.current);
+          URL.revokeObjectURL(previousBlobUrl);
         } catch {
           // ignore
         }
       }
+
+      // If local camera was started, call its cleanup if present
+      try {
+        const starter = startLocalCamera as unknown as { _cleanup?: () => void };
+        if (starter && typeof starter._cleanup === 'function') {
+          starter._cleanup();
+        }
+      } catch (e) {
+        console.debug('error during local cleanup', e);
+      }
     };
-  }, [addLog, setStatus]);
+  }, [addLog, setStatus, drawFrame, getReconnectDelay, nightVision, onFrameUpdate]);
 
   return (
     <div
@@ -223,15 +374,14 @@ export const MainViewport: React.FC<MainViewportProps> = ({ onFrameUpdate }) => 
         </div>
       )}
 
-      {/* MJPEG Stream */}
-      <img
-        ref={imgRef}
-        src={streamSrc ?? ''}
-        alt="Live Feed"
+      {/* Canvas-based video stream for recording support */}
+      <canvas
+        ref={canvasRef}
+        width={canvasDimensions.width}
+        height={canvasDimensions.height}
         className={`absolute inset-0 w-full h-full object-contain transition-all duration-300 ${
-          nightVision ? 'night-vision' : ''
-        } ${isLoading || hasError ? 'opacity-0' : 'opacity-100'}`}
-        crossOrigin="anonymous"
+          isLoading || hasError ? 'opacity-0' : 'opacity-100'
+        }`}
       />
       
       {/* Scanlines - always visible */}
@@ -250,6 +400,8 @@ export const MainViewport: React.FC<MainViewportProps> = ({ onFrameUpdate }) => 
       <div className="absolute bottom-0 right-0 w-16 h-16 bg-gradient-to-tl from-black/50 to-transparent pointer-events-none" />
     </div>
   );
-};
+});
+
+MainViewport.displayName = 'MainViewport';
 
 export default MainViewport;

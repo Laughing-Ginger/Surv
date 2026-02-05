@@ -77,6 +77,7 @@ export const StatusLog: React.FC = () => {
     }, 15000 + Math.random() * 10000);
     
     return () => clearInterval(ambientInterval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (

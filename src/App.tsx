@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import {
   Header,
   MainViewport,
@@ -9,23 +9,85 @@ import {
   BootSequence,
   EmergencyButton,
 } from './components';
-import { useKeyboardControls, useSystemMonitor, useStaggeredTypewriter } from './hooks';
+import type { MainViewportHandle } from './components/MainViewport/MainViewport';
+import { useKeyboardControls, useSystemMonitor, useStaggeredTypewriter, useVideoRecorder } from './hooks';
 import { useAppStore } from './store/useAppStore';
 import { ESP32_CONFIG } from './config/esp32.config';
+import { esp32Service } from './services/esp32.service';
 
 const App: React.FC = () => {
   const [booted, setBooted] = useState(false);
+  const viewportRef = useRef<MainViewportHandle>(null);
   
   useKeyboardControls();
   const { updateFPS } = useSystemMonitor();
+  const { startRecording, stopRecording, downloadRecording, isRecording: isRecordingVideo } = useVideoRecorder();
   const [showLogs, setShowLogs] = useState(false);
-  const { isConnected, isRecording, status } = useAppStore();
+  const { isConnected, isRecording, status, addLog, lastRecordingUrl } = useAppStore();
+
+  // Initialize ESP32 service after boot, cleanup on unmount
+  useEffect(() => {
+    if (booted) {
+      esp32Service.init();
+    }
+    return () => {
+      esp32Service.destroy();
+    };
+  }, [booted]);
 
   const handleBootComplete = useCallback(() => {
     setBooted(true);
   }, []);
 
-  const streamHost = useMemo(() => new URL(ESP32_CONFIG.WS.CAMERA).host, []);
+  const streamHost = useMemo(() => ESP32_CONFIG.HOST, []);
+
+  // Video recording handlers
+  const handleToggleRecording = useCallback(() => {
+    const canvas = viewportRef.current?.getCanvas();
+    if (!canvas) {
+      addLog({ type: 'error', message: 'Cannot start recording', details: 'Viewport not ready' });
+      return;
+    }
+
+    if (isRecordingVideo) {
+      stopRecording();
+    } else {
+      startRecording(canvas);
+    }
+  }, [isRecordingVideo, startRecording, stopRecording, addLog]);
+
+  const handleSnapshot = useCallback(() => {
+    const canvas = viewportRef.current?.getCanvas();
+    if (!canvas) {
+      addLog({ type: 'error', message: 'Cannot capture', details: 'Viewport not ready' });
+      return;
+    }
+
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        addLog({ type: 'error', message: 'Snapshot failed' });
+        return;
+      }
+
+      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+      const filename = `surv_snapshot_${timestamp}.jpg`;
+      
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      addLog({
+        type: 'success',
+        message: 'Snapshot captured',
+        details: filename,
+      });
+    }, 'image/jpeg', 0.95);
+  }, [addLog]);
 
   const telemetryFields = useMemo(() => [
     { key: 'stream', value: streamHost },
@@ -110,7 +172,7 @@ const App: React.FC = () => {
 
         <main className="flex-1 p-4 flex flex-col gap-4">
           <div className="flex-1 relative video-frame overflow-hidden border border-primary/30">
-            <MainViewport onFrameUpdate={updateFPS} />
+            <MainViewport ref={viewportRef} onFrameUpdate={updateFPS} />
             <TacticalHUD />
             {isRecording && (
               <div className="absolute top-3 left-3 z-30 flex items-center gap-2 animate-rec-blink">
@@ -121,7 +183,12 @@ const App: React.FC = () => {
           </div>
 
           <div className="glass p-3 border border-primary/20">
-            <QuickActions />
+            <QuickActions 
+              onToggleRecording={handleToggleRecording}
+              onSnapshot={handleSnapshot}
+              onDownloadRecording={downloadRecording}
+              hasRecording={!!lastRecordingUrl}
+            />
           </div>
         </main>
 

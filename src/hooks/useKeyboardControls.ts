@@ -7,7 +7,8 @@ import type { Direction } from '../types';
 
 export const useKeyboardControls = () => {
   const { setActiveKey, activeKeys } = useAppStore();
-  const activeKeysRef = useRef<Set<string>>(new Set());
+  // Use array instead of Set for consistency with store
+  const activeKeysRef = useRef<string[]>([]);
 
   const handleKeyDown = useCallback(
     (event: KeyboardEvent) => {
@@ -19,8 +20,8 @@ export const useKeyboardControls = () => {
       }
       
       // Check if this is a movement key
-      if (key in MOVEMENT_COMMANDS && !activeKeysRef.current.has(key)) {
-        activeKeysRef.current.add(key);
+      if (key in MOVEMENT_COMMANDS && !activeKeysRef.current.includes(key)) {
+        activeKeysRef.current = [...activeKeysRef.current, key];
         setActiveKey(key, true);
         
         const command = MOVEMENT_COMMANDS[key];
@@ -35,12 +36,12 @@ export const useKeyboardControls = () => {
     (event: KeyboardEvent) => {
       const key = event.key.toUpperCase() as MovementKey;
       
-      if (key in MOVEMENT_COMMANDS && activeKeysRef.current.has(key)) {
-        activeKeysRef.current.delete(key);
+      if (key in MOVEMENT_COMMANDS && activeKeysRef.current.includes(key)) {
+        activeKeysRef.current = activeKeysRef.current.filter(k => k !== key);
         setActiveKey(key, false);
         
         // Stop if no movement keys are pressed
-        if (activeKeysRef.current.size === 0) {
+        if (activeKeysRef.current.length === 0) {
           esp32Service.stop();
         }
       }
