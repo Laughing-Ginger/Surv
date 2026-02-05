@@ -1,9 +1,19 @@
+// Environment-driven configuration with fallbacks
+const ESP32_HOST = import.meta.env.VITE_ESP32_HOST || '192.168.4.1';
+const WS_CAMERA_PATH = import.meta.env.VITE_ESP32_WS_CAMERA_PATH || '/Camera';
+const WS_CAR_INPUT_PATH = import.meta.env.VITE_ESP32_WS_CAR_INPUT_PATH || '/CarInput';
+const STREAM_PATH = import.meta.env.VITE_ESP32_STREAM_PATH || '/';
+
+// 1 to enable (reove this part)
+const USE_LOCAL_CAMERA = (import.meta.env.VITE_USE_LOCAL_CAMERA === '1' || import.meta.env.VITE_USE_LOCAL_CAMERA === 'true') || false;
+
 export const ESP32_CONFIG = {
-  BASE_URL: 'http://192.168.4.1',
-  STREAM_URL: 'http://192.168.4.1/',
+  HOST: ESP32_HOST,
+  BASE_URL: `http://${ESP32_HOST}`,
+  STREAM_URL: `http://${ESP32_HOST}${STREAM_PATH}`,
   WS: {
-    CAMERA: 'ws://192.168.4.1/Camera',
-    CAR_INPUT: 'ws://192.168.4.1/CarInput',
+    CAMERA: `ws://${ESP32_HOST}${WS_CAMERA_PATH}`,
+    CAR_INPUT: `ws://${ESP32_HOST}${WS_CAR_INPUT_PATH}`,
   },
   CAR_INPUT: {
     MOVE_KEY: 'MoveCar',
@@ -16,6 +26,15 @@ export const ESP32_CONFIG = {
       STOP: '0',
     },
   },
+  // Reconnection settings
+  RECONNECT: {
+    INITIAL_DELAY: 1000,
+    MAX_DELAY: 30000,
+    MAX_RETRIES: 10,
+    BACKOFF_MULTIPLIER: 1.5,
+  },
+  // Development flags
+  USE_LOCAL_CAMERA,
 } as const;
 
 export const MOVEMENT_COMMANDS = {

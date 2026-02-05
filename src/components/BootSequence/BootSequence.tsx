@@ -1,8 +1,13 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 
 interface BootSequenceProps {
   onComplete: () => void;
 }
+
+const generateHexStrings = (count: number): string[] => 
+  Array.from({ length: count }, () => 
+    Math.random().toString(16).slice(2, 10).toUpperCase()
+  );
 
 const bootMessages = [
   { text: 'INITIALIZING SURV MODULES', delay: 0 },
@@ -23,7 +28,8 @@ export const BootSequence: React.FC<BootSequenceProps> = ({ onComplete }) => {
   const [glitchActive, setGlitchActive] = useState(false);
   const [showFlash, setShowFlash] = useState(false);
 
-  // Random glitch effect
+  const leftDataRain = useMemo(() => generateHexStrings(50), []);
+  const rightDataRain = useMemo(() => generateHexStrings(50), []);
   const triggerGlitch = useCallback(() => {
     setGlitchActive(true);
     setTimeout(() => setGlitchActive(false), 50);
@@ -36,7 +42,7 @@ export const BootSequence: React.FC<BootSequenceProps> = ({ onComplete }) => {
       const timer = setTimeout(() => {
         setVisibleMessages(index + 1);
         setProgress(Math.min(((index + 1) / bootMessages.length) * 100, 100));
-        // Trigger glitch on some messages
+        // Trigger glitch 
         if (index % 3 === 0) triggerGlitch();
       }, msg.delay);
       timers.push(timer);
@@ -74,36 +80,35 @@ export const BootSequence: React.FC<BootSequenceProps> = ({ onComplete }) => {
         phase === 'fade' ? 'opacity-0' : 'opacity-100'
       } ${glitchActive ? 'boot-glitch' : ''}`}
     >
-      {/* Flash effect */}
+      {/* Flash and other efecr */}
       {showFlash && (
         <div className="absolute inset-0 bg-primary/20 z-50 pointer-events-none" />
       )}
 
-      {/* Background effects */}
       <div className="ambient-noise" />
       <div className="absolute inset-0 grid-overlay opacity-15" />
       <div className="scan-line" />
       
-      {/* Data rain effect on sides */}
       <div className="absolute left-4 top-0 bottom-0 w-16 overflow-hidden opacity-20 pointer-events-none">
         <div className="data-rain font-mono text-[8px] text-primary">
-          {Array.from({ length: 50 }).map((_, i) => (
+          {leftDataRain.map((hex, i) => (
             <div key={i} style={{ animationDelay: `${i * 0.1}s` }}>
-              {Math.random().toString(16).slice(2, 10).toUpperCase()}
+              {hex}
             </div>
           ))}
         </div>
       </div>
       <div className="absolute right-4 top-0 bottom-0 w-16 overflow-hidden opacity-20 pointer-events-none">
         <div className="data-rain font-mono text-[8px] text-primary" style={{ animationDelay: '0.5s' }}>
-          {Array.from({ length: 50 }).map((_, i) => (
+          {rightDataRain.map((hex, i) => (
             <div key={i} style={{ animationDelay: `${i * 0.1}s` }}>
-              {Math.random().toString(16).slice(2, 10).toUpperCase()}
+              {hex}
             </div>
           ))}
         </div>
       </div>
       
+      {/* MOOOOARE EFFECT */}
       {/* Vignette */}
       <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_center,transparent_0%,transparent_50%,rgba(0,0,0,0.6)_100%)]" />
 

@@ -2,21 +2,25 @@ import React from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import { esp32Service } from '../../services/esp32.service';
 
-export const QuickActions: React.FC = () => {
-  const { nightVision, toggleNightVision, recording, toggleRecording, addLog } = useAppStore();
+interface QuickActionsProps {
+  onToggleRecording: () => void;
+  onSnapshot: () => void;
+  onDownloadRecording: () => void;
+  hasRecording: boolean;
+}
+
+export const QuickActions: React.FC<QuickActionsProps> = ({
+  onToggleRecording,
+  onSnapshot,
+  onDownloadRecording,
+  hasRecording,
+}) => {
+  const { nightVision, toggleNightVision, recording } = useAppStore();
 
   const handleNightVision = async () => {
     const newState = !nightVision;
     await esp32Service.setLED(newState);
     toggleNightVision();
-  };
-
-  const handleSnapshot = () => {
-    addLog({
-      type: 'success',
-      message: 'Snapshot captured',
-      details: `snapshot_${Date.now()}.jpg`,
-    });
   };
 
   return (
@@ -44,7 +48,7 @@ export const QuickActions: React.FC = () => {
 
       {/* Recording */}
       <button
-        onClick={toggleRecording}
+        onClick={onToggleRecording}
         className={`group flex items-center gap-3 px-5 py-3 transition-all duration-200 border ${
           recording
             ? 'bg-danger/20 border-danger/60 text-danger glow-red'
@@ -69,9 +73,22 @@ export const QuickActions: React.FC = () => {
         )}
       </button>
 
+      {/* Download Recording - only show if there's a recording */}
+      {hasRecording && !recording && (
+        <button
+          onClick={onDownloadRecording}
+          className="flex items-center gap-3 px-5 py-3 bg-surface-elevated/80 border border-accent/30 text-text-secondary hover:border-accent/60 hover:text-accent transition-all duration-200 active:scale-95"
+        >
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          <span className="text-sm font-semibold tracking-wide uppercase">SAVE</span>
+        </button>
+      )}
+
       {/* Snapshot */}
       <button
-        onClick={handleSnapshot}
+        onClick={onSnapshot}
         className="flex items-center gap-3 px-5 py-3 bg-surface-elevated/80 border border-primary/30 text-text-secondary hover:border-accent/60 hover:text-accent transition-all duration-200 active:scale-95"
       >
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">

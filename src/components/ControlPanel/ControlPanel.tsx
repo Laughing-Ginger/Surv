@@ -97,7 +97,7 @@ export const ControlPanel: React.FC = () => {
   }, [addLog, pulseSignal]);
 
   const isKeyActive = (keys: string[]) => {
-    return keys.some((key) => activeKeys.has(key));
+    return keys.some((key) => activeKeys.includes(key));
   };
 
   return (

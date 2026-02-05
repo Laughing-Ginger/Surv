@@ -13,6 +13,9 @@ dist-ssr
 *.local
 src/assets/vid.mp4
 
+# Local environment file
+.env
+.mp4
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
